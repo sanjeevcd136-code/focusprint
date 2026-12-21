@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10b981">
+  <link rel="manifest" href="manifest.json">
+  <title>FocusSprint</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f0f4f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    #app-card {
+      background-color: #ffffff;
+      padding: 26px;
+      border-radius: 18px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+      text-align: center;
+      width: 325px;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      color: #1e293b;
+    }
+
+    #status {
+      color: #64748b;
+      font-size: 14px;
+      margin: 0 0 14px 0;
+    }
+
+    .mode-row {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      padding: 8px 12px;
+      font-size: 12px;
+      border-radius: 20px;
+      border: 1px solid #cbd5e1;
+      background-color: #f8fafc;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background-color: #1e293b;
+      color: #ffffff;
+      border-color: #1e293b;
+    }
+
+    .custom-break-row {
+      font-size: 13px;
+      color: #475569;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #custom-long-input {
+      width: 48px;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    #task-input {
+      width: 90%;
+      padding: 10px;
+      margin: 6px 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    #timer {
+      font-size: 64px;
+      margin: 16px 0;
+      color: #0f172a;
+    }
+
+    .control-row button {
+      padding: 12px 24px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin: 4px;
+    }
+
+    #start-btn {
+      background-color: #10b981;
+      color: white;
+    }
+
+    #reset-btn {
+      background-color: #e2e8f0;
+      color: #334155;
+    }
+
+    #session-box {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 14px;
+      color: #475569;
+    }
+
+    #cycle-hint {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+
+    #clear-count {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 12px;
+      text-decoration: underline;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="app-card">
+    <h1>FocusSprint</h1>
+    <p id="status">Ready to Study</p>
+
+    <div class="mode-row">
+      <button id="focus-mode-btn" class="mode-btn active">25m Focus</button>
+      <button id="break-mode-btn" class="mode-btn">5m Break</button>
+      <button id="long-break-btn" class="mode-btn">15m Long Break</button>
+    </div>
+
+    <div class="custom-break-row">
+      <label for="custom-long-input">Long Break (mins):</label>
+      <input id="custom-long-input" type="number" min="1" max="60" value="15">
+    </div>
+
+    <input id="task-input" type="text" placeholder="What are you studying?">
+    <h2 id="timer">25:00</h2>
+
+    <div class="control-row">
+      <button id="start-btn">Start</button>
+      <button id="reset-btn">Reset</button>
+    </div>
+
+    <div id="session-box">
+      Completed Sprints: <strong id="session-count">0</strong>
+      <button id="clear-count">Reset Count</button>
+      <div id="cycle-hint">Every 4 sprints = Custom Long Break</div>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = "focus"; // "focus", "break", or "longBreak"
+    let longBreakMins = Number(localStorage.getItem("customLongBreak")) || 15;
+    let timeLeft = 1500;
+    let timerId = null;
+    let completedSessions = Number(localStorage.getItem("focusSessions")) || 0;
+
+    const timerDisplay = document.getElementById("timer");
+    const statusText = document.getElementById("status");
+    const startBtn = document.getElementById("start-btn");
+    const resetBtn = document.getElementById("reset-btn");
+    const focusModeBtn = document.getElementById("focus-mode-btn");
+    const breakModeBtn = document.getElementById("break-mode-btn");
+    const longBreakBtn = document.getElementById("long-break-btn");
+    const customLongInput = document.getElementById("custom-long-input");
+    const sessionCountDisplay = document.getElementById("session-count");
+    const clearCountBtn = document.getElementById("clear-count");
+
+    // Load saved progress and custom break length
+    sessionCountDisplay.textContent = completedSessions;
+    customLongInput.value = longBreakMins;
+    longBreakBtn.textContent = longBreakMins + "m Long Break";
+
+    function updateDisplay() {
+      let minutes = Math.floor(timeLeft / 60);
+      let seconds = timeLeft % 60;
+      if (seconds < 10) seconds = "0" + seconds;
+      timerDisplay.textContent = minutes + ":" + seconds;
+    }
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.4);
+      } catch (e) {}
+    }
+
+    function switchMode(mode) {
+      clearInterval(timerId);
+      timerId = null;
+      currentMode = mode;
+      startBtn.textContent = "Start";
+
+      focusModeBtn.classList.remove("active");
+      breakModeBtn.classList.remove("active");
+      longBreakBtn.classList.remove("active");
+
+      if (mode === "focus") {
+        timeLeft = 1500;
+        statusText.textContent = "Ready to Study";
+        startBtn.style.backgroundColor = "#10b981";
+        focusModeBtn.classList.add("active");
+      } else if (mode === "break") {
+        timeLeft = 300;
+        statusText.textContent = "Ready for a 5-Min Break";
+        startBtn.style.backgroundColor = "#3b82f6";
+        breakModeBtn.classList.add("active");
+      } else {
+        timeLeft = longBreakMins * 60;
+        statusText.textContent = "Ready for " + longBreakMins + "-Min Long Break";
+        startBtn.style.backgroundColor = "#8b5cf6";
+        longBreakBtn.classList.add("active");
+      }
+      updateDisplay();
+    }
+
+    customLongInput.addEventListener("change", function () {
+      let val = Number(customLongInput.value);
+      if (val < 1) val = 1;
+      if (val > 60) val = 60;
+      customLongInput.value = val;
+      longBreakMins = val;
+      localStorage.setItem("customLongBreak", longBreakMins);
+      longBreakBtn.textContent = longBreakMins + "m Long Break";
+
+      if (currentMode === "longBreak" && timerId === null) {
+        switchMode("longBreak");
+      }
+    });
+
+    focusModeBtn.addEventListener("click", () => switchMode("focus"));
+    breakModeBtn.addEventListener("click", () => switchMode("break"));
+    longBreakBtn.addEventListener("click", () => switchMode("longBreak"));
+
+    startBtn.addEventListener("click", function () {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+        startBtn.textContent = "Start";
+        statusText.textContent = "Paused";
+        return;
+      }
+
+      startBtn.textContent = "Pause";
+      statusText.textContent = currentMode === "focus" ? "Focusing..." : "Taking a Break...";
+
+      timerId = setInterval(function () {
+        timeLeft--;
+        updateDisplay();
+
+        if (timeLeft <= 0) {
+          clearInterval(timerId);
+          timerId = null;
+          startBtn.textContent = "Start";
+          playChime();
+
+          if (currentMode === "focus") {
+            completedSessions++;
+            localStorage.setItem("focusSessions", completedSessions);
+            sessionCountDisplay.textContent = completedSessions;
+
+            if (completedSessions % 4 === 0) {
+              switchMode("longBreak");
+              statusText.textContent = "4 Sprints Done! Enjoy " + longBreakMins + "m Break";
+            } else {
+              switchMode("break");
+              statusText.textContent = "Sprint Complete! Ready for 5m Break";
+            }
+          } else {
+            switchMode("focus");
+            statusText.textContent = "Break Over! Ready to Study";
+          }
+        }
+      }, 1000);
+    });
+
+    resetBtn.addEventListener("click", function () {
+      switchMode(currentMode);
+    });
+
+    clearCountBtn.addEventListener("click", function () {
+      completedSessions = 0;
+      localStorage.setItem("focusSessions", 0);
+      sessionCountDisplay.textContent = 0;
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+  </script>
+
+</body>
+</html>
